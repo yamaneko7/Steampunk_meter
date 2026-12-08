@@ -1,0 +1,12 @@
+{
+  "id": "./",
+  "name": "Nixie GPS 速度計",
+  "short_name": "Nixie GPS",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090705",
+  "theme_color": "#090705"
+}
