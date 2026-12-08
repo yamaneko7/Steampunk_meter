@@ -1,0 +1,90 @@
+
+const paths=["M49 12 C25 10 15 34 16 76 C15 119 25 145 49 146 C74 147 85 119 84 78 C85 36 75 13 49 12 Z", "M28 39 Q43 28 54 13 L53 146", "M17 40 C18 5 79 0 82 39 C85 66 51 87 29 116 Q17 132 17 145 L84 144", "M20 22 Q47 5 69 17 C91 31 82 62 51 73 C84 73 91 103 77 129 Q56 158 19 137", "M66 13 L15 99 L86 98 M66 13 L65 146", "M80 15 L24 14 L19 72 C49 53 81 66 83 102 C85 142 45 158 18 133", "M77 17 C36 3 15 43 16 91 C15 126 28 146 51 146 C94 145 95 77 53 75 Q29 73 17 94", "M16 15 L83 14 Q60 53 46 91 L32 146", "M49 76 C8 58 12 12 49 12 C88 11 93 58 49 76 C1 96 12 147 50 147 C93 147 98 96 49 76 Z", "M23 141 C65 158 85 115 84 65 C84 31 72 12 49 12 C7 12 6 82 48 83 Q72 83 83 62"];const ns='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);function el(tag,attrs,parent){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e}const groups=[565,825,1085].map(x=>el('g',{transform:`translate(${x-62} 300) scale(1.24 1.18)`},$('digits')));
+// Only fresh speed observations may illuminate the tubes. Coordinates are not stored.
+let mode = 'idle', watch = null, last = 0, current = null, generation = 0;
+const STALE_MS = 5000;
+function draw(v) {
+  current = v;
+  const s = v === null ? '   ' : String(Math.round(v)).padStart(3, '0');
+  groups.forEach((g, i) => {
+    g.replaceChildren();
+    if (s[i] === ' ') return;
+    const d = paths[Number(s[i])];
+    for (const [stroke,width,opacity,filter] of [['#ff4908',8,.65,'url(#glow)'],['#ff7929',4.6,1,'none'],['#ffda9d',1.6,1,'none']]) {
+      el('path',{d,fill:'none',stroke,'stroke-width':width,opacity,filter,'stroke-linecap':'round','stroke-linejoin':'round'},g);
+    }
+    g.setAttribute('opacity', Number($('brightness').value)/100);
+  });
+  $('panel').setAttribute('aria-label', v === null ? '速度未取得' : `${mode === 'demo' ? 'デモ ' : ''}${Math.round(v)} km/h`);
+}
+function state(s) {
+  $('status').textContent = s;
+  $('modeText').textContent = s;
+  $('gpsLamp').setAttribute('opacity', mode === 'gps' && current !== null ? 1 : 0);
+  $('speed').disabled = mode !== 'demo';
+  $('demo').setAttribute('aria-pressed', mode === 'demo');
+  $('gps').setAttribute('aria-pressed', mode === 'gps');
+}
+function blank(message) { draw(null); state(message); }
+function stop() {
+  generation++;
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  watch = null;
+  last = 0;
+}
+function startGPS() {
+  stop();
+  mode = 'gps';
+  blank('GPS 測位中');
+  if (!window.isSecureContext) { blank('GPS不可：HTTPSが必要'); return; }
+  if (!navigator.geolocation) { blank('GPS非対応のブラウザ'); return; }
+  if (document.hidden) { blank('GPS 一時停止'); return; }
+  const token = generation;
+  try {
+    watch = navigator.geolocation.watchPosition(p => {
+      if (token !== generation || mode !== 'gps' || document.hidden) return;
+      const age = Date.now() - p.timestamp;
+      if (!Number.isFinite(age) || age < 0 || age >= STALE_MS) {
+        blank('GPS 更新待ち'); return;
+      }
+      const speed = p.coords.speed;
+      if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < 0) {
+        blank('GPS 速度未取得'); return;
+      }
+      const kmh = speed * 3.6;
+      if (Math.round(kmh) > 999) { blank('GPS 表示範囲外'); return; }
+      last = p.timestamp;
+      draw(kmh);
+      state('GPS 速度取得');
+    }, error => {
+      if (token !== generation || mode !== 'gps' || document.hidden) return;
+      blank(({1:'GPS 許可が必要です',2:'GPS 測位できません',3:'GPS 更新待ち（タイムアウト）'})[error.code] || 'GPS 取得エラー');
+      if (error.code === 1) stop();
+    }, {enableHighAccuracy:true,maximumAge:0,timeout:10000});
+  } catch {
+    stop();
+    blank('GPS 開始できません');
+  }
+}
+$('demo').onclick = () => {
+  stop(); mode = 'demo'; draw(Number($('speed').value)); state('DEMO — 実測ではありません');
+};
+$('speed').oninput = () => { if (mode === 'demo') draw(Number($('speed').value)); };
+$('brightness').oninput = () => draw(current);
+$('gps').onclick = startGPS;
+setInterval(() => {
+  if (mode === 'gps' && current !== null && (Date.now() - last >= STALE_MS || Date.now() < last)) blank('GPS 更新待ち');
+}, 250);
+document.addEventListener('visibilitychange', () => {
+  if (mode !== 'gps') return;
+  if (document.hidden) { stop(); blank('GPS 一時停止'); }
+  else startGPS();
+});
+window.addEventListener('pagehide', () => {
+  stop(); if (mode === 'gps') blank('GPS 一時停止');
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && mode === 'gps' && !document.hidden) startGPS();
+});
+
+const bubbles=Array.from({length:26},(_,i)=>{let x=1442+Math.random()*125,r=1.5+Math.random()*4;return {x,r,phase:Math.random(),rate:.08+Math.random()*.12,e:el('circle',{r,fill:'#92ffff','fill-opacity':.12,stroke:'#9dfff6','stroke-width':.8},$('bubbles'))}});function animate(t){for(const b of bubbles){const p=(b.phase+t/1000*b.rate)%1;b.e.setAttribute('cx',b.x+Math.sin(p*12+b.phase*20)*7);b.e.setAttribute('cy',610-p*315);b.e.setAttribute('opacity',Math.min(1,p*12,(1-p)*12)*(.8-p*.35))}for(const [i,id] of ['lampA','lampB','lampC'].entries())$(id).setAttribute('opacity',.35+.45*(.5+.5*Math.sin(t/(850+i*410)+i*2)));requestAnimationFrame(animate)}draw(null);requestAnimationFrame(animate);
