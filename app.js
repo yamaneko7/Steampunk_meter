@@ -10,7 +10,9 @@ function draw(v) {
     g.replaceChildren();
     if (s[i] === ' ') return;
     const d = paths[Number(s[i])];
-    for (const [stroke,width,opacity,filter] of [['#ff4908',8,.65,'url(#glow)'],['#ff7929',4.6,1,'none'],['#ffda9d',1.6,1,'none']]) {
+    // Soft light inside the glass; shares the digit's intensity and off state.
+    el('ellipse',{cx:50,cy:78,rx:68,ry:155,fill:'url(#tubeScatter)','pointer-events':'none'},g);
+    for (const [stroke,width,opacity,filter] of [['#ff582c',9,.48,'url(#glow)'],['#ff851f',4.6,.95,'url(#neonEdge)'],['#ffd16a',1.8,1,'url(#neonCore)']]) {
       el('path',{d,fill:'none',stroke,'stroke-width':width,opacity,filter,'stroke-linecap':'round','stroke-linejoin':'round'},g);
     }
     g.setAttribute('opacity', Number($('brightness').value)/100);
