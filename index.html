@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#090705">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <meta name="application-name" content="Steampunk Meter">
-<meta name="application-version" content="1.3">
+<meta name="application-version" content="1.3.1">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Steampunk Meter</title><link rel="preload" href="fonts/Cinzel.ttf" as="font" type="font/ttf" crossorigin>
 <style>
@@ -26,6 +26,16 @@ html,body{margin:0;background:#000;color:#eee;font:14px system-ui;width:100%;hei
 body{height:100dvh}
 main{box-sizing:border-box;width:100%;height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 svg{width:100%;height:100%;display:block}
+/* Portrait PWA: keep the SVG on a fixed, small-viewport canvas. Avoid
+   dynamic vh, flex centering and changing safe-area padding on the artwork.
+   Its tall-phone letterbox leaves the top/bottom clear; controls keep their
+   existing safe-area insets. Landscape retains the verified layout. */
+@media (orientation:portrait){
+  body{height:100%}
+  main{position:fixed;top:0;left:0;width:100%;height:100vh;height:100svh;padding:0;display:block;overflow:hidden;contain:layout paint}
+  #panel{position:absolute;inset:0;width:100%;height:100%;display:block}
+}
+
 main:focus-visible{outline:2px solid #98704b;outline-offset:-3px}
 nav{position:fixed;z-index:2;bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));margin:auto;width:max-content;max-width:calc(100% - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right)));box-sizing:border-box;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;background:#100d0bed;border:1px solid #98704b;padding:8px;border-radius:8px;touch-action:manipulation}
 nav[hidden]{display:none}
