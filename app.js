@@ -2,6 +2,7 @@
 const paths=["M49 12 C25 10 15 34 16 76 C15 119 25 145 49 146 C74 147 85 119 84 78 C85 36 75 13 49 12 Z", "M28 39 Q43 28 54 13 L53 146", "M17 40 C18 5 79 0 82 39 C85 66 51 87 29 116 Q17 132 17 145 L84 144", "M20 22 Q47 5 69 17 C91 31 82 62 51 73 C84 73 91 103 77 129 Q56 158 19 137", "M66 13 L15 99 L86 98 M66 13 L65 146", "M80 15 L24 14 L19 72 C49 53 81 66 83 102 C85 142 45 158 18 133", "M77 17 C36 3 15 43 16 91 C15 126 28 146 51 146 C94 145 95 77 53 75 Q29 73 17 94", "M16 15 L83 14 Q60 53 46 91 L32 146", "M49 76 C8 58 12 12 49 12 C88 11 93 58 49 76 C1 96 12 147 50 147 C93 147 98 96 49 76 Z", "M23 141 C65 158 85 115 84 65 C84 31 72 12 49 12 C7 12 6 82 48 83 Q72 83 83 62"];const ns='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);function el(tag,attrs,parent){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e}const groups=[647,924,1205].map(x=>el('g',{transform:`translate(${x-77.5} 254) scale(1.55 1.37)`},$('digits')));
 // null means no valid speed; render a single zero without asserting GPS lock.
 let mode = 'idle', watch = null, last = 0, current = null, generation = 0;
+let altitude = null, lastAltitude = 0;
 const STALE_MS = 5000;
 function draw(v) {
   current = v;
@@ -17,7 +18,17 @@ function draw(v) {
     }
     g.setAttribute('opacity', Number($('brightness').value)/100);
   });
-  $('panel').setAttribute('aria-label', v === null ? '0 km/h（速度未取得）' : `${mode === 'demo' ? 'デモ ' : ''}${Math.round(v)} km/h`);
+  describePanel();
+}
+function describePanel() {
+  const speedText = current === null ? '0 km/h（速度未取得）' : `${mode === 'demo' ? 'デモ ' : ''}${Math.round(current)} km/h`;
+  $('panel').setAttribute('aria-label', speedText + '、' + (altitude === null ? '高度未取得' : `高度 ${altitude} m`));
+}
+function drawAltitude(v, timestamp = 0) {
+  altitude = typeof v === 'number' && Number.isFinite(v) && Math.abs(Math.round(v)) <= 9999 ? Math.round(v) : null;
+  lastAltitude = altitude === null ? 0 : timestamp;
+  window.altimeter?.set(altitude, mode === 'demo');
+  describePanel();
 }
 function state(s) {
   $('status').textContent = s;
@@ -26,10 +37,12 @@ function state(s) {
     s === 'GPS 測位中' ? 'ACQUIRING SIGNAL' : 'NO SIGNAL';
   $('gpsLamp').setAttribute('opacity', mode === 'gps' && current !== null ? 1 : 0);
   $('speed').disabled = mode !== 'demo';
+  $('demoAltitude').disabled = mode !== 'demo';
   $('demo').setAttribute('aria-pressed', mode === 'demo');
   $('gps').setAttribute('aria-pressed', mode === 'gps');
 }
-function blank(message) { draw(null); state(message); }
+function blankSpeed(message) { draw(null); state(message); }
+function blank(message) { drawAltitude(null); blankSpeed(message); }
 function stop() {
   generation++;
   if (watch !== null) navigator.geolocation.clearWatch(watch);
@@ -51,12 +64,14 @@ function startGPS() {
       if (!Number.isFinite(age) || age < 0 || age >= STALE_MS) {
         blank('GPS 更新待ち'); return;
       }
+      // Altitude and speed are independently optional in a GPS fix.
+      drawAltitude(p.coords.altitude, p.timestamp);
       const speed = p.coords.speed;
       if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < 0) {
-        blank('GPS 速度未取得'); return;
+        blankSpeed('GPS 速度未取得'); return;
       }
       const kmh = speed * 3.6;
-      if (Math.round(kmh) > 999) { blank('GPS 表示範囲外'); return; }
+      if (Math.round(kmh) > 999) { blankSpeed('GPS 表示範囲外'); return; }
       last = p.timestamp;
       draw(kmh);
       state('GPS 速度取得');
@@ -71,13 +86,17 @@ function startGPS() {
   }
 }
 $('demo').onclick = () => {
-  stop(); mode = 'demo'; draw(Number($('speed').value)); state('DEMO — 実測ではありません');
+  stop(); mode = 'demo'; draw(Number($('speed').value)); drawAltitude($('demoAltitude').valueAsNumber); state('DEMO — 実測ではありません');
 };
 $('speed').oninput = () => { if (mode === 'demo') draw(Number($('speed').value)); };
+$('demoAltitude').oninput = () => { if (mode === 'demo') drawAltitude($('demoAltitude').valueAsNumber); };
 $('brightness').oninput = () => draw(current);
 $('gps').onclick = startGPS;
 setInterval(() => {
-  if (mode === 'gps' && current !== null && (Date.now() - last >= STALE_MS || Date.now() < last)) blank('GPS 更新待ち');
+  if (mode !== 'gps') return;
+  const now = Date.now();
+  if (altitude !== null && (now - lastAltitude >= STALE_MS || now < lastAltitude)) drawAltitude(null);
+  if (current !== null && (now - last >= STALE_MS || now < last)) blankSpeed('GPS 更新待ち');
 }, 250);
 document.addEventListener('visibilitychange', () => {
   if (mode !== 'gps') return;

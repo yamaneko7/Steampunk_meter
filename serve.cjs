@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const files = {'/':'index.html','/index.html':'index.html','/app.js':'app.js','/controls.js':'controls.js','/manifest.webmanifest':'manifest.webmanifest','/background.png':'background.png'};
 for (const size of [180,192,512]) files[`/icon-${size}.png`] = `icon-${size}.png`;
-for (const file of ['layout.js','background-portrait.png','startup.js','maker-plate.png','fonts/Cinzel.ttf','fonts/OFL.txt']) files['/'+file]=file;
+for (const file of ['altimeter.js','assets/altitude-panel-landscape.png','assets/altitude-panel-portrait.png','assets/drum-surface.png','layout.js','background-portrait.png','startup.js','maker-plate.png','fonts/Cinzel.ttf','fonts/OFL.txt']) files['/'+file]=file;
 http.createServer((req,res) => {
   const file = files[new URL(req.url,'http://localhost').pathname];
   if (!file) { res.writeHead(404).end(); return; }

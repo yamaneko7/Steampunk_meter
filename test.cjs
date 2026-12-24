@@ -9,15 +9,16 @@ class Element {
   append(e) { this.children.push(e); }
   replaceChildren() { this.children=[]; }
 }
-const ids = Object.fromEntries(['digits','brightness','speed','status','modeText','gpsLamp','lampA','lampB','lampC','panel','demo','gps'].map(id=>[id,new Element()]));
-ids.brightness.value='85'; ids.speed.value='88';
+const ids = Object.fromEntries(['digits','brightness','speed','status','modeText','gpsLamp','lampA','lampB','lampC','panel','demo','gps','demoAltitude'].map(id=>[id,new Element()]));
+ids.brightness.value='85'; ids.speed.value='88'; ids.demoAltitude.valueAsNumber=462;
 const document = {hidden:false,getElementById:id=>ids[id],createElementNS:()=>new Element(),addEventListener:(name,fn)=>listeners[name]=fn};
-const window = {isSecureContext:true,addEventListener:(name,fn)=>listeners[name]=fn};
+const altitudeCalls=[];
+const window = {altimeter:{set(v,demo){altitudeCalls.push([v,demo]);}},isSecureContext:true,addEventListener:(name,fn)=>listeners[name]=fn};
 const ctx = vm.createContext({document,window,navigator:{geolocation:{watchPosition(ok,error,options){watches.push({ok,error,options});return watches.length;},clearWatch(){}}},Date:{now:()=>now},Math,Number,String,Object,Array,setInterval:fn=>timers.push(fn),requestAnimationFrame:fn=>frames.push(fn)});
 vm.runInContext(source,ctx);
 const value=()=>vm.runInContext('current',ctx);
 const latest=()=>watches.at(-1);
-const fix=(speed,timestamp=now)=>latest().ok({timestamp,coords:{speed}});
+const fix=(speed,timestamp=now,altitude)=>latest().ok({timestamp,coords:{speed,altitude}});
 const dark=()=>{assert.equal(value(),null);assert.equal(ids.gpsLamp.attrs.opacity,'0');assert.deepEqual(ids.digits.children.map(g=>g.children.length),[0,0,4]);assert.equal(ids.digits.children[2].children[1].attrs.d,JSON.parse(fs.readFileSync('paths.json','utf8'))[0]);};
 assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(paths)',ctx)),JSON.parse(fs.readFileSync('paths.json','utf8')));
 assert.equal(value(),null);assert.equal(watches.length,1);assert.equal(ids.modeText.textContent,'ACQUIRING SIGNAL');
@@ -60,3 +61,24 @@ for(const portrait of [true,false,true,false]) {
 }
 assert.deepEqual(savedGroups.map(g=>g.attrs.transform),landscapeTransforms);
 console.log('PASS: rotation preserves GPS watch, generation, speed, signal and digit nodes; landscape coordinates restored exactly');
+
+// Altitude is independent from speed and follows all acquisition/lifetime rules.
+const alt=()=>vm.runInContext('altitude',ctx);
+fix(0,now,462.4);assert.equal(alt(),462);assert.deepEqual(altitudeCalls.at(-1),[462,false]);
+fix(null,now,470);assert.equal(value(),null);assert.equal(alt(),470);
+fix(10,now,null);assert.equal(value(),36);assert.equal(alt(),null);
+for(const height of [null,undefined,NaN,Infinity,'3',10000,-10000]){fix(0,now,height);assert.equal(alt(),null);}
+fix(0,now,-12.8);assert.equal(alt(),-13);
+fix(0,now,0);assert.equal(alt(),0);
+fix(0,now-5000,462);assert.equal(alt(),null);
+fix(0,now+1,462);assert.equal(alt(),null);
+fix(null,now,462);now+=5000;timers[0]();assert.equal(alt(),null);
+fix(0,now,462);latest().error({code:2});assert.equal(alt(),null);
+fix(0,now,262);const oldFix=latest();ids.demo.onclick();assert.equal(alt(),462);
+oldFix.ok({timestamp:now,coords:{speed:30,altitude:100}});assert.equal(alt(),462);
+ids.demoAltitude.valueAsNumber=470;ids.demoAltitude.oninput();assert.equal(alt(),470);
+ids.gps.onclick();assert.equal(alt(),null);
+fix(0,now,470);document.hidden=true;listeners.visibilitychange();assert.equal(alt(),null);
+document.hidden=false;listeners.visibilitychange();fix(0,now,480);assert.equal(alt(),480);
+listeners.pagehide();assert.equal(alt(),null);
+console.log('PASS: altitude independent of speed, rounding, signed values, missing/out-of-range/stale/invalid fixes, demo, late callbacks and page lifecycle');
